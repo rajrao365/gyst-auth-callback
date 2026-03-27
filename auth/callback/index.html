@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gyst — Sign in</title>
+  <!--
+    Auth bridge for GitHub Pages (/docs). Keep in sync with auth-callback-web/index.html.
+    Set SUPABASE_* to match EXPO_PUBLIC_SUPABASE_* (anon key only).
+  -->
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      margin: 0;
+      padding: 1.5rem;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #f5f5f5;
+      color: #333;
+    }
+    .card {
+      background: #fff;
+      padding: 1.75rem;
+      border-radius: 12px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      max-width: 400px;
+      width: 100%;
+      text-align: center;
+    }
+    h1 { font-size: 1.25rem; margin: 0 0 0.5rem; }
+    p { margin: 0 0 1rem; color: #666; font-size: 0.95rem; line-height: 1.45; }
+    .btn {
+      display: inline-block;
+      padding: 12px 24px;
+      background: #007AFF;
+      color: #fff !important;
+      text-decoration: none;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 1rem;
+      border: none;
+      cursor: pointer;
+      width: 100%;
+      max-width: 280px;
+    }
+    .btn:hover, .btn:focus { opacity: 0.92; }
+    .btn-secondary {
+      background: #fff;
+      color: #007AFF !important;
+      border: 2px solid #007AFF;
+      margin-top: 0.75rem;
+    }
+    .error { color: #c00; font-size: 0.9rem; margin-top: 0.75rem; }
+    .success { color: #1a7f37; font-size: 0.9rem; margin-top: 0.75rem; }
+    .divider {
+      margin: 1.25rem 0;
+      font-size: 0.8rem;
+      color: #888;
+    }
+    #webReset { text-align: left; margin-top: 1rem; }
+    #webReset label { display: block; font-size: 0.85rem; font-weight: 500; margin-bottom: 0.35rem; color: #333; }
+    #webReset input {
+      width: 100%;
+      padding: 10px 12px;
+      margin-bottom: 0.75rem;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      font-size: 1rem;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="card" id="cardMain">
+    <h1 id="title">Open in Gyst</h1>
+    <p id="message">One moment…</p>
+    <a id="openApp" class="btn" href="#" style="display: none;">Open Gyst app</a>
+    <p id="error" class="error hidden"></p>
+    <p id="success" class="success hidden"></p>
+
+    <div id="webReset" class="hidden">
+      <div class="divider">or set a new password in your browser</div>
+      <label for="pw1">New password</label>
+      <input type="password" id="pw1" autocomplete="new-password" minlength="6" />
+      <label for="pw2">Confirm password</label>
+      <input type="password" id="pw2" autocomplete="new-password" minlength="6" />
+      <button type="button" class="btn" id="btnWebReset">Update password</button>
+      <p id="webResetMsg" class="error" style="margin-top: 0.75rem;"></p>
+    </div>
+  </div>
+
+  <script type="module">
+    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.55.0';
+
+    const SUPABASE_URL = 'https://dllyrvgujtxbyurnrzlg.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRsbHlydmd1anR4Ynl1cm5yemxnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTU3OTc4OTMsImV4cCI6MjA3MTM3Mzg5M30.ekF3fFQ7ASCP1f1fAzeHHxMMjEAvYSXRPAe8FoagCTI';
+
+    const APP_CALLBACK = 'gyst://auth/callback';
+
+    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: true, autoRefreshToken: true },
+    });
+
+    const el = (id) => document.getElementById(id);
+
+    function parseHashParams() {
+      const raw = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
+      return new URLSearchParams(raw);
+    }
+
+    function parseQueryParams() {
+      return new URLSearchParams(window.location.search || '');
+    }
+
+    function showErr(msg) {
+      el('error').textContent = msg;
+      el('error').classList.remove('hidden');
+      el('message').classList.add('hidden');
+    }
+
+    function appUrlWithHash() {
+      return APP_CALLBACK + (window.location.hash || '');
+    }
+
+    async function applySessionFromUrl() {
+      const q = parseQueryParams();
+      const h = parseHashParams();
+
+      if (window.location.search && window.location.search.includes('code=')) {
+        const { error } = await supabase.auth.exchangeCodeForSession(window.location.href);
+        if (error) throw error;
+        return h.get('type') || q.get('type') || null;
+      }
+
+      const access_token = h.get('access_token');
+      const refresh_token = h.get('refresh_token') || '';
+      const type = h.get('type');
+
+      if (access_token) {
+        const { error } = await supabase.auth.setSession({ access_token, refresh_token });
+        if (error) throw error;
+        return type;
+      }
+
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session) return type;
+      return null;
+    }
+
+    async function main() {
+      const message = el('message');
+      const title = el('title');
+      const openApp = el('openApp');
+      const webReset = el('webReset');
+
+      const h0 = parseHashParams();
+      if (window.location.hash && window.location.hash.includes('error=')) {
+        title.textContent = 'Link invalid';
+        message.textContent =
+          'This link has expired or is invalid. Request a new confirmation or reset email from the Gyst app.';
+        return;
+      }
+
+      let flowType;
+      try {
+        flowType = await applySessionFromUrl();
+      } catch (e) {
+        console.error(e);
+        showErr('Unable to verify this link. Please request a new one from the app.');
+        return;
+      }
+
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        showErr('Invalid or expired link. Please request a new email from the Gyst app.');
+        return;
+      }
+
+      const isRecovery = flowType === 'recovery' || h0.get('type') === 'recovery';
+
+      openApp.href = appUrlWithHash();
+      openApp.classList.remove('hidden');
+
+      if (isRecovery) {
+        title.textContent = 'Reset your password';
+        message.textContent =
+          'Open the Gyst app on your phone to finish in the app, or set a new password below in your browser.';
+        webReset.classList.remove('hidden');
+
+        el('btnWebReset').addEventListener('click', async () => {
+          const p1 = el('pw1').value;
+          const p2 = el('pw2').value;
+          const msg = el('webResetMsg');
+          msg.textContent = '';
+          if (!p1 || p1.length < 6) {
+            msg.textContent = 'Password must be at least 6 characters.';
+            return;
+          }
+          if (p1 !== p2) {
+            msg.textContent = 'Passwords do not match.';
+            return;
+          }
+          const { error } = await supabase.auth.updateUser({ password: p1 });
+          if (error) {
+            msg.textContent = error.message || 'Could not update password.';
+            return;
+          }
+          webReset.classList.add('hidden');
+          el('success').textContent =
+            'Password updated. You can sign in in the Gyst app with your new password.';
+          el('success').classList.remove('hidden');
+          message.textContent = 'You can close this tab.';
+          openApp.classList.add('hidden');
+        });
+
+        return;
+      }
+
+      title.textContent = 'Continue in Gyst';
+      message.textContent = 'If the app does not open, tap the button below.';
+      setTimeout(() => {
+        window.location.replace(appUrlWithHash());
+      }, 900);
+    }
+
+    main();
+  </script>
+</body>
+</html>
